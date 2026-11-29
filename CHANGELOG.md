@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-11-30
+
+### Changed
+
+- Clawd animates in the band's own module, on the drawing side's clock. The
+  hooks only send what happened (a tool started, a turn ended, a key typed),
+  so a frame costs no message between processes, no render hook and no timer
+  in the hooks; a tick that changes nothing draws nothing. An idle tick
+  costs about a fifth of the time it did, a Claude-chan frame a quarter.
+- Helpers take turns on one 1.2-second beat (one hops, the next blinks, the
+  next stands), so a crowd redraws the band no more often than one helper.
+  Clawd blinks every 6 seconds.
+- With the terminal's reduce-motion setting on, Clawd holds still.
+- Typing sends only the last character to the band, not the whole prompt.
+
+### Added
+
+- After `/reload-plugins`, the subagents still running get their helpers back,
+  and a workflow started before the reload shows as one helper in a hat until
+  Clawd sees its agents.
+
+### Fixed
+
+- Claude-chan walking left keeps the flower in her hair on the same side as
+  in every other pose: she has frames of her own for it, not a mirror image,
+  so it no longer jumps sides as she turns or stops.
+- A teammate waiting for its next message keeps its helper.
+- A workflow agent whose end was missed no longer leaves its helper behind:
+  it goes once its workflow ends.
+- The `+N` count of hidden helpers is no longer cut short when Clawd steps
+  aside for it.
+- Drawing the band on another surface (a phone, the desktop app) no longer
+  freezes the terminal's Clawd.
+- Clawd starts, and keeps animating, when the engine's list of agents can't
+  be read.
+
 ## [1.1.2] - 2026-11-29
 
 ### Fixed

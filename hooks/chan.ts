@@ -5,7 +5,7 @@
 
 import type { ActionName } from './actions'
 import { GAP, LENGTH, fidgetAt } from './actions/idle'
-import { actionFor, canvas, drawHelpers, lineUp, type Activity, type Helper, type Put, type Row, type Scene } from './clawd'
+import { actionFor, canvas, drawHelpers, helperPhase, isBlink, lineUp, placeAmid, type Activity, type Helper, type Put, type Row, type Scene } from './clawd'
 import { CHAN_KEY, CHAN_MORPH, CHAN_PAL, CHAN_SCREEN_COLORS, CHAN_SIZES } from './chan-sprites'
 import { ARMS_DOWN, HEAD, LEGS_A, W, keyGlyph } from './sprites'
 
@@ -50,7 +50,7 @@ export function poseAt(s: Scene, activity: Activity | null): [PoseName, number] 
       const [fidget, every] = FIDGETS[fidgetAt(Math.floor(t / GAP), FIDGETS.length)]!
       return [fidget, Math.floor(at / every) % POSES[fidget].length]
     }
-    return ['idle', t % 53 < 2 ? 1 : 0] // a blink every ~5s
+    return ['idle', isBlink(t) ? 1 : 0]
   }
   return [pose, Math.floor(t / (EVERY[pose] ?? 4)) % POSES[pose].length]
 }
@@ -65,17 +65,27 @@ function morphFrame(s: Scene): number | null {
   return s.morph.toChan ? i : CHAN_MORPH.length - 1 - i
 }
 
+// A sprite row as palette indexes (-1 for none), worked out once per row, as
+// the sprites never change.
+const ROW_PX = new Map<string, number[]>()
+function rowPixels(r: string): number[] {
+  let px = ROW_PX.get(r)
+  if (!px) {
+    px = [...r].map(ch => (ch === '.' ? -1 : CHAN_KEY.indexOf(ch)))
+    ROW_PX.set(r, px)
+  }
+  return px
+}
+
 // The pixels of the frame on screen: rows of palette indexes, -1 for none.
-export function pixels(s: Scene, activity: Activity | null, size: ChanSize = CHAN_SIZES[0]): number[][] {
+// Shared and never to be changed: they are the sprites' own. Walking left she
+// has frames of her own, not a mirror image, so the flower in her hair stays
+// on the side every other pose wears it.
+export function pixels(s: Scene, activity: Activity | null, size: ChanSize = CHAN_SIZES[0]): readonly (readonly number[])[] {
   const m = morphFrame(s)
   const [pose, n]: [PoseName, number] = m === null ? poseAt(s, activity) : ['morph', m]
-  const rows: readonly string[] = size.poses[pose][n]!
-  // Drawn facing right; walking left, mirrored.
-  const isMirrored = pose === 'walk' && s.dir === -1
-  return rows.map(r => {
-    const px = [...r].map(ch => (ch === '.' ? -1 : CHAN_KEY.indexOf(ch)))
-    return isMirrored ? px.reverse() : px
-  })
+  const frames = pose === 'walk' && s.dir === -1 ? size.poses.walkLeft : size.poses[pose]
+  return frames[n]!.map(rowPixels)
 }
 
 // What her laptop's screen says: a prompt with a blinking cursor, or the
@@ -87,15 +97,20 @@ function screen(s: Scene, activity: Activity | null): string | null {
   return '> ' + keyGlyph(s.typing?.char ?? '')
 }
 
-export function chanFrame(s: Scene, activity: Activity | null, columns: number, helpers: Helper[] = [], size: ChanSize = CHAN_SIZES[0]): Row[] {
+// All her frame is drawn from but the helpers and the width (see frameKey).
+export function chanKey(s: Scene, activity: Activity | null, size: ChanSize, line: readonly Helper[], place: { x: number; labelW: number }): string {
+  const m = morphFrame(s)
+  const [pose, n] = m === null ? poseAt(s, activity) : ['morph', m]
+  const text = m === null ? screen(s, activity) : null
+  return `${size.rows}|${place.x}|${place.labelW}|${s.x}|${pose}|${n}|${pose === 'walk' && s.dir === -1}|${text}|${helperPhase(s.t, line)}`
+}
+
+export function chanFrame(s: Scene, activity: Activity | null, columns: number, helpers: Helper[] = [], size: ChanSize = CHAN_SIZES[0], line = lineUp(helpers), place = placeAmid(s.x, columns, line, size.w, true)): Row[] {
   const { rows: CHAN_ROWS, w: CHAN_W } = size
-  const { put, rows } = canvas(CHAN_ROWS, columns)
-  const line = lineUp(helpers)
+  const { put, dot, rows } = canvas(CHAN_ROWS, columns)
   // Helpers stand on her bottom row, a whole Clawd each, drawn as in Clawd's band.
   const atFeet: Put = (row, ...rest) => put(row + CHAN_ROWS - 4, ...rest)
-  let x = Math.min(s.x, Math.max(0, columns - CHAN_W))
-  const labelW = drawHelpers(s.t, x, columns, line, () => {}, CHAN_W, true)
-  if (labelW) x = Math.min(x, Math.max(0, columns - labelW - 1 - CHAN_W))
+  const { x, labelW, layout } = place
 
   // While switching, Clawd himself stands where his band has him, on her
   // bottom row, and the smoke around him is centered on him.
@@ -111,9 +126,9 @@ export function chanFrame(s: Scene, activity: Activity | null, columns: number, 
     for (let c = 0; c < CHAN_W; c++) {
       const top = CHAN_PAL[px[2 * r]![c]!]
       const bottom = CHAN_PAL[px[2 * r + 1]![c]!]
-      if (top && bottom) put(r, at + c, top === bottom ? '█' : '▀', 'body', top, false, top === bottom ? undefined : bottom)
-      else if (top) put(r, at + c, '▀', 'body', top)
-      else if (bottom) put(r, at + c, '▄', 'body', bottom)
+      if (top && bottom) dot(r, at + c, top === bottom ? '█' : '▀', top, top === bottom ? undefined : bottom)
+      else if (top) dot(r, at + c, '▀', top)
+      else if (bottom) dot(r, at + c, '▄', bottom)
     }
   const text = m === null ? screen(s, activity) : null
   if (text) {
@@ -121,6 +136,6 @@ export function chanFrame(s: Scene, activity: Activity | null, columns: number, 
     const [fg, bg] = CHAN_SCREEN_COLORS
     put(row, x + col, text, 'body', fg, false, bg)
   }
-  drawHelpers(s.t, x, columns, line, atFeet, CHAN_W, true)
+  drawHelpers(s.t, x, columns, line, atFeet, CHAN_W, true, layout)
   return rows()
 }

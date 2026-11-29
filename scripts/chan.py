@@ -218,7 +218,7 @@ MOUTH = {
 }
 
 
-def head(cv, eyes='open', mouth='smile', dx=0, dy=0, look=0):
+def head(cv, eyes='open', mouth='smile', dx=0, dy=0, look=0, bloom=True):
     stamp(cv, HEAD[Z(16, 12)], 2 + dx, 1 + dy)
     e = EYES[Z(16, 12)][eyes]
     left, right = e if isinstance(e, tuple) else (e, e)
@@ -230,7 +230,8 @@ def head(cv, eyes='open', mouth='smile', dx=0, dy=0, look=0):
             stamp(cv, ['B'], x + dx, y + dy)
     mx, my = Z((12, 14), (9, 11))
     stamp(cv, MOUTH[mouth], mx + dx + (mouth in ('o', 'flat')), my + dy)
-    flower(cv, Z(19, 14) + dx, 1 + dy)
+    if bloom:
+        flower(cv, Z(19, 14) + dx, 1 + dy)
 
 
 def flower(cv, x, y):
@@ -316,11 +317,23 @@ def body(cv, hold='book', legs=0, dy=0):
 
 # ---------------------------------------------------------------- poses
 
-def base(eyes='open', mouth='smile', hold='book', sway=0, legs=0, look=0, head_dy=0):
+def base(eyes='open', mouth='smile', hold='book', sway=0, legs=0, look=0, head_dy=0, bloom=True):
     cv = canvas()
     back_hair(cv, sway)
     body(cv, hold, legs)
-    head(cv, eyes, mouth, look=look, dy=head_dy)
+    head(cv, eyes, mouth, look=look, dy=head_dy, bloom=bloom)
+    return cv
+
+
+def mirror(cv):
+    return [row[::-1] for row in cv]
+
+
+def walking_left(sway, legs):
+    """Her walk facing left: body and gaze mirrored, but the flower stays where
+    every other pose wears it, so it never jumps sides as she turns."""
+    cv = mirror(base(sway=sway, legs=legs, look=1, bloom=False))
+    flower(cv, Z(19, 14), 1)
     return cv
 
 
@@ -411,6 +424,7 @@ def poses():
     # ---- what Claude is doing
     p['idle'] = [finish(base()), finish(base(eyes='blink'))]
     p['walk'] = [finish(base(sway=-1, legs=1, look=1)), finish(shift(base(sway=1, legs=-1, look=1), dy=-1))]
+    p['walkLeft'] = [finish(walking_left(-1, 1)), finish(shift(walking_left(1, -1), dy=-1))]
 
     def laptop(k):
         # A floating pad; the engine writes on its screen (SCREEN).

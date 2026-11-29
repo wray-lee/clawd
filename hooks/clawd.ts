@@ -165,52 +165,141 @@ export function step(s: Scene, activity: Activity | null, columns: number, w = W
 export type Put = (row: number, col: number, text: string, tone: Tone, color?: string, soft?: boolean, bg?: string) => void
 
 // A blank band to draw on: `put` draws, `rows` reads it back as runs of one
-// tone and color each, trailing blanks dropped.
-export function canvas(height: number, columns: number): { put: Put; rows: () => Row[] } {
-  const cells = Array.from({ length: height }, () => Array.from({ length: columns }, (): Segment => ({ text: ' ', tone: 'none' })))
-  const blank = (): Segment => ({ text: ' ', tone: 'none' })
+// tone and color each, trailing blanks dropped. The cells are flat arrays
+// (text, tone, color, background), and each row knows its last drawn cell.
+const TONES: readonly Tone[] = ['none', 'body', 'fx', 'helper']
+export function canvas(height: number, columns: number): { put: Put; dot: Dot; rows: () => Row[] } {
+  const n = height * columns
+  const text = new Array<string>(n).fill(' ')
+  const tones = new Uint8Array(n) // index into TONES; 0, none
+  const colors = new Array<string | undefined>(n)
+  const bgs = new Array<string | undefined>(n)
+  const ends = new Int32Array(height) // one past each row's last drawn cell
   // A wide character fills its cell and the next, which holds '' so the row
   // keeps its width; writing over either half clears the other.
-  const set = (line: Segment[], c: number, cell: Segment) => {
-    if (line[c]!.text === '') line[c - 1] = blank()
-    if (line[c + 1]?.text === '') line[c + 1] = blank()
-    line[c] = cell
+  const clear = (i: number) => {
+    text[i] = ' '
+    tones[i] = 0
+    colors[i] = bgs[i] = undefined
   }
-  // A soft put (the corner label) leaves cells already drawn alone.
-  const put: Put = (row, col, text, tone, color, soft = false, bg) => {
-    const line = cells[row]
+  const set = (r: number, c: number, ch: string, tone: number, color?: string, bg?: string) => {
+    const i = r * columns + c
+    if (text[i] === '') clear(i - 1)
+    if (c + 1 < columns && text[i + 1] === '') clear(i + 1)
+    text[i] = ch
+    tones[i] = tone
+    colors[i] = color
+    bgs[i] = bg
+    if (c >= ends[r]!) ends[r] = c + 1
+  }
+  const cell = (r: number, c: number, ch: string, w: number, tone: number, color?: string, soft?: boolean, bg?: string) => {
+    if (ch === ' ' || c < 0 || c + w > columns) return
+    // A soft put (the corner label) leaves cells already drawn alone.
+    const i = r * columns + c
+    if (soft && (tones[i] || (w === 2 && tones[i + 1]))) return
+    set(r, c, ch, tone, color, bg)
+    if (w === 2) set(r, c + 1, '', tone, color, bg)
+  }
+  const put: Put = (row, col, s, tone, color, soft = false, bg) => {
+    if (row < 0 || row >= height) return
+    const t = TONES.indexOf(tone)
     let c = col
-    for (const ch of clusters(text)) {
-      const w = isWide(ch) ? 2 : 1
-      if (ch !== ' ' && line && c >= 0 && c + w <= columns && !(soft && line.slice(c, c + w).some(x => x.tone !== 'none'))) {
-        set(line, c, { text: ch, tone, color, bg })
-        if (w === 2) set(line, c + 1, { text: '', tone, color, bg })
+    for (let i = 0; i < s.length; i++) {
+      // The fast path: a one-column character (ASCII, Latin, a block or box
+      // glyph) with no accent or joiner after it is a cluster of its own.
+      const code = s.charCodeAt(i)
+      const next = i + 1 < s.length ? s.charCodeAt(i + 1) : 0
+      if (isNarrow(code) && (next === 0 || isNarrow(next))) {
+        cell(row, c++, s[i]!, 1, t, color, soft, bg)
+        continue
       }
-      c += w
+      for (const ch of clusters(s.slice(i))) {
+        const w = isWide(ch) ? 2 : 1
+        cell(row, c, ch, w, t, color, soft, bg)
+        c += w
+      }
+      return
     }
   }
-  const rows = () => cells.map(line => {
-    const row: Row = []
-    for (const { text, tone, color, bg } of line) {
-      const last = row[row.length - 1]
-      if (last && last.tone === tone && last.color === color && last.bg === bg) last.text += text
-      else row.push({ text, tone, ...(color && { color }), ...(bg && { bg }) })
+  // One narrow body cell, for Claude-chan's pixels: no clusters to find.
+  const dot: Dot = (row, col, ch, color, bg) => {
+    if (row >= 0 && row < height) cell(row, col, ch, 1, 1, color, false, bg)
+  }
+  const rows = () => {
+    const out: Row[] = []
+    for (let r = 0; r < height; r++) {
+      const row: Row = []
+      const base = r * columns
+      const end = base + ends[r]!
+      // Runs of one tone and colors; the row stops at its last drawn cell, so
+      // no trailing blank is read.
+      for (let i = base; i < end; ) {
+        const t = tones[i]!, fg = colors[i], b = bgs[i]
+        let j = i + 1
+        let str = text[i]!
+        while (j < end && tones[j] === t && colors[j] === fg && bgs[j] === b) str += text[j++]!
+        const seg: Segment = { text: str, tone: TONES[t]! }
+        if (fg) seg.color = fg
+        if (b) seg.bg = b
+        row.push(seg)
+        i = j
+      }
+      out.push(row)
     }
-    if (row[row.length - 1]?.tone === 'none') row.pop()
-    return row
-  })
-  return { put, rows }
+    return out
+  }
+  return { put, dot, rows }
+}
+export type Dot = (row: number, col: number, ch: string, color: string, bg?: string) => void
+
+// A UTF-16 unit that is a whole one-column character: below the combining
+// accents, or in the box-drawing and block range Clawd is drawn in.
+const isNarrow = (code: number) => (code >= 0x20 && code < 0x300) || (code >= 0x2500 && code < 0x25a0)
+
+// A blink, and the helpers' hops: every change lands on a 12-tick (1.2s)
+// beat, at its start and 2 ticks in, so the band redraws on the beat alone
+// however many helpers there are.
+export const BEAT = 12
+export const isBlink = (t: number) => t % (BEAT * 5) < 2 // every 6s
+
+// Where Clawd (w columns wide) stands at `x` with helpers beside it: clear of
+// the corner label counting the hidden ones, measured again as moving left can
+// hide more of them and widen it.
+export function placeAmid(x: number, columns: number, line: Helper[], w = W, big = false): { x: number; labelW: number; layout: Layout } {
+  const base = Math.min(x, Math.max(0, columns - w))
+  let at = base
+  let layout = layoutHelpers(at, columns, line, w, big)
+  if (!line.length) return { x: at, labelW: 0, layout }
+  let labelW = 0
+  for (let i = 0; i < 4 && layout.labelW > labelW; i++) {
+    labelW = layout.labelW
+    at = Math.min(base, Math.max(0, columns - labelW - 1 - w))
+    layout = layoutHelpers(at, columns, line, w, big)
+  }
+  return { x: at, labelW: Math.max(labelW, layout.labelW), layout }
 }
 
-export function frame(s: Scene, activity: Activity | null, columns: number, helpers: Helper[] = []): Row[] {
+// What the helpers look like at tick t: which of them hops, or none.
+export const helperPhase = (t: number, line: readonly Helper[]) => (!line.length ? '' : t % BEAT < 2 ? String(Math.floor(t / BEAT) % 3) : '-')
+
+const poseOf = (s: Scene, activity: Activity | null, x0: number, columns: number): Pose =>
+  actions[actionFor(s, activity)]({ t: s.t, x: x0, columns, blink: isBlink(s.t), typed: s.typing })
+
+// All a frame is drawn from but the helpers and the width, as text: two ticks
+// with the same key draw the same frame, so a tick whose key is unchanged
+// skips drawing.
+export function frameKey(s: Scene, activity: Activity | null, columns: number, line: readonly Helper[], x0: number): string {
+  const p = poseOf(s, activity, x0, columns)
+  const head = p.head ?? (isBlink(s.t) ? BLINK : HEAD)
+  return `${x0}|${head}|${p.arms}|${p.legs}|${p.top}|${p.dx}|${p.fx ? JSON.stringify(p.fx) : ''}|${helperPhase(s.t, line)}`
+}
+
+export function frame(s: Scene, activity: Activity | null, columns: number, helpers: Helper[] = [], line = lineUp(helpers), place = placeAmid(s.x, columns, line)): Row[] {
   const { put, rows } = canvas(ROWS, columns)
-  const line = lineUp(helpers)
-  let x0 = Math.min(s.x, Math.max(0, columns - W))
   // With helpers hidden, Clawd stands clear of their label under the "[-]".
-  const labelW = drawHelpers(s.t, x0, columns, line, () => {})
-  if (labelW) x0 = Math.min(x0, Math.max(0, columns - labelW - 1 - W))
-  const blink = s.t % 53 < 2 // a short blink every ~5s
-  const pose: Pose = actions[actionFor(s, activity)]({ t: s.t, x: x0, columns, blink, typed: s.typing })
+  const { x: x0, layout } = place
+  const blink = isBlink(s.t)
+  const pose = poseOf(s, activity, x0, columns)
   const x = Math.max(0, x0 + (pose.dx ?? 0))
   const top = pose.top ?? 1
 
@@ -224,7 +313,7 @@ export function frame(s: Scene, activity: Activity | null, columns: number, help
       c += isWide(ch) ? 2 : 1
     }
   }
-  drawHelpers(s.t, x0, columns, line, put)
+  drawHelpers(s.t, x0, columns, line, put, W, false, layout)
   return rows()
 }
 
@@ -238,59 +327,74 @@ export const FX_REACH = 5
 
 // `big` (beside Claude-chan) makes each helper one size bigger: a subagent is
 // a whole Clawd, its own subagents the sizes a subagent's were.
-export function drawHelpers(t: number, x0: number, columns: number, line: Helper[], put: Put, w = W, big = false): number {
+// 0 a whole Clawd, 1 mini, 2 tiny, 3 a pixel.
+const sizeOf = (h: Helper, big: boolean) => Math.min(3, h.depth - (big ? 1 : 0))
+const WIDTHS = [W, MINI_W, TINY_W, 1]
+
+// Which helpers are drawn and where, and the corner label for the rest.
+export type Layout = ReturnType<typeof layoutHelpers>
+export function layoutHelpers(x0: number, columns: number, line: Helper[], w = W, big = false) {
   const toLeft = x0 + w / 2 >= columns / 2
   // Clawd's effects (a hammer, z's, confetti) reach FX_REACH columns past its
   // body; helpers start beyond them, so none is ever covered.
   const start = toLeft ? x0 - 1 - FX_REACH : x0 + w + 1 + FX_REACH
-  // 0 a whole Clawd, 1 mini, 2 tiny, 3 a pixel.
-  const sizeOf = (h: Helper) => Math.min(3, h.depth - (big ? 1 : 0))
-  const widthOf = (h: Helper) => [W, MINI_W, TINY_W, 1][sizeOf(h)]!
   // How many fit in order, from Clawd outward, short of column `end` on the right.
   const fit = (end: number) => {
-    let cursor = start
+    let pos = start
     let n = 0
     let counted = 0
     for (const h of line) {
-      const w = widthOf(h)
-      const col = toLeft ? cursor - w : cursor
-      if (sizeOf(h) < 3 && ++counted > MAX_SHOWN) break
-      if (col < 0 || col + w > end) break
-      cursor = toLeft ? col - 1 : col + w + 1
+      const hw = WIDTHS[sizeOf(h, big)]!
+      const col = toLeft ? pos - hw : pos
+      if (sizeOf(h, big) < 3 && ++counted > MAX_SHOWN) break
+      if (col < 0 || col + hw > end) break
+      pos = toLeft ? col - 1 : col + hw + 1
       n++
     }
     return n
   }
-  // The label for the hidden helpers: [row, offset, text, color] parts, and its
-  // width. Each column is "+N" on row 1, then rows 2 and 3 of pixels as wide.
-  const labelOf = (hidden: Helper[]) => {
-    const parts: [number, number, string, string][] = []
-    let w = 0
-    for (const isWorkflow of [false, true]) {
-      const group = hidden.filter(h => !!h.isWorkflow === isWorkflow)
-      if (!group.length) continue
-      if (w) w += 1
-      const tag = `+${group.length}`
-      const cw = Math.max(2, tag.length)
-      parts.push([1, w, tag, isWorkflow ? HAT : 'text'])
-      group.slice(0, 2 * cw).forEach((h, i) => parts.push([2 + Math.floor(i / cw), w + (i % cw), '▀', h.color]))
-      w += cw
-    }
-    return { parts, w }
-  }
   let shown = fit(columns)
   // On the right, keep the label's corner clear of helpers.
-  if (shown < line.length && !toLeft) shown = Math.min(shown, fit(columns - labelOf(line.slice(shown)).w - 1))
-  const { parts, w: labelW } = labelOf(line.slice(shown))
+  if (shown < line.length && !toLeft) shown = Math.min(shown, fit(columns - labelOf(line, shown).w - 1))
+  const { parts, w: labelW } = labelOf(line, shown)
+  return { toLeft, start, shown, parts, labelW }
+}
 
-  let cursor = start
-  for (const [i, h] of line.slice(0, shown).entries()) {
-    const w = widthOf(h)
-    const col = toLeft ? cursor - w : cursor
-    // Each hops and blinks on its own beat; two rows, so a hop lifts it one.
-    const top = (t + i * 4) % 12 < 2 ? 1 : 2
-    const blink = (t + i * 7) % 53 < 2
-    const size = sizeOf(h)
+// The label for the helpers from `from` on, hidden: [row, offset, text, color]
+// parts, and its width. Each column is "+N" on row 1, then rows 2 and 3 of
+// pixels as wide.
+function labelOf(line: Helper[], from: number) {
+  const parts: [number, number, string, string][] = []
+  let w = 0
+  for (const isWorkflow of [false, true]) {
+    const group = line.slice(from).filter(h => !!h.isWorkflow === isWorkflow)
+    if (!group.length) continue
+    if (w) w += 1
+    const tag = `+${group.length}`
+    const cw = Math.max(2, tag.length)
+    parts.push([1, w, tag, isWorkflow ? HAT : 'text'])
+    group.slice(0, 2 * cw).forEach((h, i) => parts.push([2 + Math.floor(i / cw), w + (i % cw), '▀', h.color]))
+    w += cw
+  }
+  return { parts, w }
+}
+
+// Draws the helpers and the label; answers the label's width. On each beat a
+// helper hops, blinks or stands, by its place in line, so they take turns.
+export function drawHelpers(t: number, x0: number, columns: number, line: Helper[], put: Put, w = W, big = false, layout = layoutHelpers(x0, columns, line, w, big)): number {
+  const { toLeft, start, shown, parts, labelW } = layout
+  const beat = Math.floor(t / BEAT)
+  const isOn = t % BEAT < 2
+  let pos = start
+  for (let i = 0; i < shown; i++) {
+    const h = line[i]!
+    const size = sizeOf(h, big)
+    const hw = WIDTHS[size]!
+    const col = toLeft ? pos - hw : pos
+    const turn = (beat + i) % 3
+    // Two rows, so a hop lifts it one.
+    const top = isOn && turn === 0 ? 1 : 2
+    const blink = isOn && turn === 1
     if (size === 3) put(top + 1, col, PIXEL, 'helper', h.color)
     else if (size === 0) {
       // Three rows: standing on the bottom row, a hop lifts it one.
@@ -307,7 +411,7 @@ export function drawHelpers(t: number, x0: number, columns: number, line: Helper
       put(top, col, blink ? MINI_BLINK : MINI_HEAD, 'helper', h.color)
       put(top + 1, col, MINI_BODY, 'helper', h.color)
     }
-    cursor = toLeft ? col - 1 : col + w + 1
+    pos = toLeft ? col - 1 : col + hw + 1
   }
   if (!parts.length) return 0
   // The label, drawn last; soft, so it never covers Clawd's effects.

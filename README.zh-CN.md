@@ -83,7 +83,9 @@ claude plugin install clawd --marketplace wray-lee/clawd
 - 颜色从 12 种颜色的色库（`hooks/palette.ts`）里随机挑。都是 xterm-256 色，256 色终端里也不会混成一样；12 种用完之前，同屏的小 Clawd 不会撞色。
 - workflow 启动的代理戴一顶礼帽，颜色是 `ultracode` 标签的紫色，一眼就能和普通子代理区分。小 Clawd 的身体永远不会是这种紫色。
 - 小 Clawd 排在 Clawd 空间更大的那一侧。完整和小号的最多画 8 只；像素点不算在内，有空间就都画出来。其余的在 `[-]` 下方纵向排成两窄列：先是普通子代理，再是 workflow 代理，各自是 `+N`（workflow 的用礼帽紫色），下面是每只对应颜色的像素点。小 Clawd 会避开 Clawd 的特效，锤子、彩纸都不会被挡住。
-- 引擎报告代理已完成、失败或被终止时，小 Clawd 离开；还在等后台任务的子代理会继续留着。
+- 小 Clawd 轮流动：每 1.2 秒一拍，这只蹦一下，下一只眨眼，再下一只不动，所以来再多只也不会多重绘。
+- 引擎报告代理已完成、失败或被终止，或者不再列出它时，小 Clawd 离开；还在等后台任务的子代理，以及在等下一条消息的 teammate，会继续留着。
+- `/reload-plugins` 之后，仍在运行的子代理会重新出现。重载前就开始的 workflow 先显示成一只戴帽子的小 Clawd，等看到它的代理后再换成它们，workflow 结束时离开。
 
 <img src="docs/assets/crowd.png" alt="Clawd 旁边八只小 Clawd；[-] 下方一列是普通子代理的 +4 和彩色像素点，一列是紫色的 workflow 代理 +2" width="100%">
 
@@ -114,6 +116,10 @@ claude plugin install clawd --marketplace wray-lee/clawd
 <img src="docs/assets/claude-chan-small.png" alt="Claude 娘 12 行尺寸的各个姿势" width="100%">
 
 <img src="docs/assets/claude-chan.png" alt="Claude 娘每个姿势各一帧：干活、情绪、点击反应和闲时小动作" width="100%">
+
+## 省资源
+
+Clawd 的动画在横栏自己的绘制模块里跑，用的是绘制端的时钟。钩子只告诉它发生了什么（工具开始、一轮结束、敲了一个键），所以每一帧动画都不需要发消息、不跑渲染钩子，钩子里也没有计时器。画面没变化的那一拍什么都不画：闲着时大约每秒重绘一次，带着任意多只小 Clawd 也只是每秒两次左右。终端开了"减少动画"时，Clawd 保持静止。
 
 ## 要求
 

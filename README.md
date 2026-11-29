@@ -116,8 +116,14 @@ the prompt: the engine hides the band then.
   purple for the workflow's) with a pixel in each one's color below it.
   Helpers keep clear of Clawd's effects, so a hammer or confetti is never
   covered.
+- Helpers take turns: on each 1.2-second beat one hops, the next blinks and
+  the next stands still, so a crowd costs no more redraws than one helper.
 - A helper leaves when the engine reports its agent as completed, failed or
-  killed. A subagent that is still waiting on background work keeps its helper.
+  killed, or stops listing it. A subagent that is still waiting on background
+  work keeps its helper, and so does a teammate waiting for its next message.
+- After `/reload-plugins`, the subagents still running get their helpers back.
+  A workflow started before the reload shows as one helper in a hat until
+  Clawd sees its agents, and leaves when the workflow ends.
 
 <img src="docs/assets/crowd.png" alt="Eight helper Clawds beside Clawd; under the [-], a +4 column with colored pixels for subagents and a purple +2 column for workflow agents" width="100%">
 
@@ -156,6 +162,15 @@ in and says so.
 <img src="docs/assets/claude-chan-small.png" alt="Claude-chan's poses at her 12-row size" width="100%">
 
 <img src="docs/assets/claude-chan.png" alt="One frame of each of Claude-chan's poses: her work, moods, reactions to a click and idle fidgets" width="100%">
+
+## Light on resources
+
+Clawd animates in its band's own module, on the drawing side's clock. The
+hooks only tell it what happened (a tool started, a turn ended, a key typed),
+so an animation frame costs no message, no render hook and no timer in the
+hooks. A tick that changes nothing draws nothing: idle, the band redraws about
+once a second, with any number of helpers about twice. With the terminal's
+reduce-motion setting on, Clawd holds still.
 
 ## Requirements
 

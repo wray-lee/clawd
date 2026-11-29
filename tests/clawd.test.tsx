@@ -27,6 +27,9 @@ const BAND = {
 const [BIG, SMALL] = CHAN_SIZES
 const CHAN_ROWS = BIG.rows
 const CHAN_W = BIG.w
+// How many rows the band's own module drew.
+const rowsIn = async (ui: { drawn: (scope?: { in: string }) => Promise<unknown> }) =>
+  ((await ui.drawn({ in: 'clawd' })) as { children: unknown[] }).children.length
 const glyphs = (rows: Row[]) => rows.map(r => r.map(seg => seg.text).join(''))
 const play = (activity: Activity | null, ticks: number, columns = 40, s = start()) => {
   for (let i = 0; i < ticks; i++) s = step(s, activity, columns)
@@ -370,7 +373,7 @@ test('she is drawn at the biggest size that fits', () => {
   expect(chanFrame({ ...start(), t: 5 }, null, 60, [], SMALL).length).toBe(SMALL.rows)
 })
 
-test('Claude-chan stands in her rows, in her own colors, mirrored walking left', () => {
+test('Claude-chan stands in her rows, in her own colors, and walking left keeps her flower in place', () => {
   const rows = chanFrame({ ...start(), t: 5 }, null, 60)
   expect(rows.length).toBe(CHAN_ROWS)
   const body = rows.flat().filter(seg => seg.tone === 'body')
@@ -378,7 +381,13 @@ test('Claude-chan stands in her rows, in her own colors, mirrored walking left',
   expect(body.every(seg => (CHAN_PAL as readonly string[]).includes(seg.color!))).toBe(true)
   const s = { ...start(), x: 10, t: 4 }
   const right = pixels({ ...s, dir: 1 }, 'think')
-  expect(pixels({ ...s, dir: -1 }, 'think')).toEqual(right.map(r => [...r].reverse()))
+  const left = pixels({ ...s, dir: -1 }, 'think')
+  expect(JSON.stringify(left)).not.toBe(JSON.stringify(right)) // she faces the other way
+  // The flower's heart (pixel rows 2-5, columns 20-23 at her big size) is the
+  // same facing either way, and standing still.
+  const flower = (px: readonly (readonly number[])[]) => px.slice(2, 6).map(r => r.slice(20, 24))
+  expect(flower(left)).toEqual(flower(right))
+  expect(flower(left)).toEqual(flower(pixels({ ...start(), t: 4 }, null)))
 })
 
 test("beside Claude-chan a subagent is a whole Clawd, its own one a mini, a workflow's in a hat", () => {
@@ -411,7 +420,7 @@ test('seven clicks on Clawd bring Claude-chan, kept for the next session', async
   await ui.unmount()
   // Fewer rows: her small size; too few for that, Clawd stands in.
   const small = await $.ui.mount({ ...BAND, surface: 'terminal', props: { ...BAND.props, maxRows: CHAN_ROWS - 1 } })
-  expect(((await small.drawn()) as { props: { height: number } }).props.height).toBe(SMALL.rows)
+  expect(await rowsIn(small)).toBe(SMALL.rows)
   await small.unmount()
   const short = await $.ui.mount({ ...BAND, surface: 'terminal', props: { ...BAND.props, maxRows: SMALL.rows - 1 } })
   const clawd = await short.findAll({ type: 'Text', in: 'clawd' })
@@ -517,7 +526,7 @@ test('/clawd chan switches to Claude-chan and back, kept for the next session', 
   expect(JSON.stringify(await run('chan'))).toContain('Claude-chan is here.')
   expect(stored.get('isChan')).toBe(true)
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(((await ui.drawn()) as { props: { height: number } }).props.height).toBe(BIG.rows)
+  expect(await rowsIn(ui)).toBe(BIG.rows)
   await ui.unmount()
   expect(JSON.stringify(await run(' chan '))).toContain('Clawd is back.')
   expect(stored.get('isChan')).toBe(false)
