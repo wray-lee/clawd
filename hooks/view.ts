@@ -6,7 +6,7 @@
 // switch is posted to the hooks module, to keep it.
 import type { ClientModule, ClientSurface, RenderElement } from 'claude-code'
 
-import { absorb, click, draw, open, tick, type Band, type BandProps } from './band'
+import { PROPS_VERSION, absorb, click, draw, open, tick, type Band, type BandProps } from './band'
 import { runsOf } from './clawd'
 
 // One run of cells: its text, its color (absent: blank cells), and the color
@@ -17,9 +17,8 @@ type Instance = { band: Band; stop?: () => void; tree?: RenderElement; drawn?: B
 const instances = new WeakMap<object, Instance>()
 
 const ClawdView: ClientModule<BandProps> = (props, surface) => {
-  // A reload can hand this module the props an older version drew from, until
-  // the new hooks draw again: nothing till then.
-  if (!Array.isArray(props?.helpers)) return surface.elements.Box({})
+  // Props an older version drew from (a reload): nothing till the new hooks draw.
+  if (props?.v !== PROPS_VERSION) return surface.elements.Box({})
   let it = instances.get(surface)
   if (!it) {
     const inst: Instance = { band: open(props) }

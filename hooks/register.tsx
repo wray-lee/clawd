@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Hook, Register } from 'claude-code'
 
-import type { BandEvent, BandProps } from './band'
+import { PROPS_VERSION, type BandEvent, type BandProps } from './band'
 import { sizeFor } from './chan'
 import { ROWS, activityOf, type Helper } from './clawd'
 import { pick } from './palette'
@@ -310,6 +310,7 @@ export const register: Register = on => {
     }
     const tool = st.running[st.running.length - 1]
     const props: BandProps = {
+      v: PROPS_VERSION,
       columns,
       maxRows: st.maxRows,
       isWorking: e.props.isWorking,

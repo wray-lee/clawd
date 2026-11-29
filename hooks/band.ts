@@ -14,7 +14,13 @@ export type BandEvent = EventKind | 'submit'
 // typed, a tool started, a switch) carries a number from one counter, and the
 // band acts on each it has not seen; `seen` is the counter when the band was
 // last drawn, so a band drawn anew acts only on what came since.
+// The shape of BandProps. A reload hands the band's module the props the older
+// version drew from until the new hooks draw again; props of another shape are
+// not drawn. Bump it with any change to BandProps.
+export const PROPS_VERSION = 1
+
 export type BandProps = {
+  v: typeof PROPS_VERSION
   columns: number
   maxRows: number
   isWorking: boolean

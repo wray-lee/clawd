@@ -3,7 +3,7 @@
 import type { AgentInfo } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { absorb, activity, draw, open, sizeOf, tick, type BandProps } from '../hooks/band'
+import { PROPS_VERSION, absorb, activity, draw, open, sizeOf, tick, type BandProps } from '../hooks/band'
 import ClawdView from '../hooks/view'
 import { CHAN_SIZES } from '../hooks/chan-sprites'
 import { chanFrame, chanKey } from '../hooks/chan'
@@ -209,7 +209,7 @@ test('a frame key never misses a change: the same key draws the same frame', () 
 function redraws(n: number, isWorking: boolean, isChan = false): number {
   const helpers: Helper[] = Array.from({ length: n }, (_, i) => ({ id: `h${i}`, depth: 1, color: PALETTE[i % PALETTE.length]! }))
   const props: BandProps = {
-    columns: 160, maxRows: 20, isWorking, tool: null, isCompacting: false, helpers, helpersVersion: 1,
+    v: PROPS_VERSION, columns: 160, maxRows: 20, isWorking, tool: null, isCompacting: false, helpers, helpersVersion: 1,
     isChan, seen: 0, epoch: 1,
   }
   const b = open(props)
@@ -235,7 +235,7 @@ test("the band's cached frame always equals one drawn afresh, whatever changes",
   const rand = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648) % n)
   const helperSets: Helper[][] = [[], [{ id: 'a', depth: 1, color: PALETTE[0] }], [{ id: 'a', depth: 1, color: PALETTE[0] }, { id: 'b', depth: 2, parent: 'a', color: PALETTE[1] }, { id: 'c', depth: 1, color: PALETTE[2], isWorkflow: true }]]
   const tools: (Activity | null)[] = [null, 'shell', 'read', 'edit', 'mcp']
-  let props: BandProps = { columns: 50, maxRows: 20, isWorking: false, tool: null, isCompacting: false, helpers: [], helpersVersion: 0, isChan: false, seen: 0, epoch: 1 }
+  let props: BandProps = { v: PROPS_VERSION, columns: 50, maxRows: 20, isWorking: false, tool: null, isCompacting: false, helpers: [], helpersVersion: 0, isChan: false, seen: 0, epoch: 1 }
   let seq = 0
   const b = open(props)
   for (let i = 0; i < 3000; i++) {
@@ -282,5 +282,16 @@ test('an idle teammate is not polled: the list is asked again only at a turn of 
 
 test("handed an older version's props (a reload), the view draws nothing and waits", () => {
   const surface = { elements: { Box: (p: object) => ({ type: 'Box', props: p }) } }
-  expect(() => ClawdView({ rows: [] } as never, surface as never)).not.toThrow()
+  for (const old of [{ rows: [] }, { columns: 40, helpers: [], seen: 0 }, { v: PROPS_VERSION - 1 }])
+    expect(ClawdView(old as never, surface as never)).toEqual({ type: 'Box', props: {} })
+})
+
+test('the props the hooks send carry their shape: a change to them bumps PROPS_VERSION', async ($, on) => {
+  world(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: false })
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const sent = (await ui.find({ type: 'Client' }))?.props.props as Record<string, unknown> | undefined
+  await ui.unmount()
+  // Changed a field? Bump PROPS_VERSION in hooks/band.ts, then update this list.
+  expect([sent?.v, Object.keys(sent ?? {}).sort()]).toEqual([1, ['columns', 'epoch', 'helpers', 'helpersVersion', 'isChan', 'isCompacting', 'isWorking', 'maxRows', 'seen', 'tool', 'v']])
 })

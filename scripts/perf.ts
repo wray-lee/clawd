@@ -4,7 +4,7 @@
 // alone and with helpers.
 //
 //   bun scripts/perf.ts
-import { draw, open, tick, type BandProps } from '../hooks/band'
+import { PROPS_VERSION, draw, open, tick, type BandProps } from '../hooks/band'
 import type { Activity, Helper } from '../hooks/clawd'
 import { PALETTE } from '../hooks/palette'
 
@@ -13,7 +13,7 @@ const helpers = (n: number): Helper[] =>
 
 function run(isChan: boolean, n: number, isWorking: boolean, tool: Activity | null, idle = 0) {
   const props: BandProps = {
-    columns: 160, maxRows: 20, isWorking, tool, isCompacting: false, helpers: helpers(n), helpersVersion: 1, isChan, seen: 0, epoch: 1,
+    v: PROPS_VERSION, columns: 160, maxRows: 20, isWorking, tool, isCompacting: false, helpers: helpers(n), helpersVersion: 1, isChan, seen: 0, epoch: 1,
   }
   const b = open(props)
   b.scene = { ...b.scene, idle }
