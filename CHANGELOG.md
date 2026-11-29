@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Clawd and Claude-chan stop 4 columns short of either edge, so effects
+  drawn on both sides (confetti, the squeeze arrows, a high five) are never
+  cut off.
+
 ## [1.2.1] - 2026-11-30
 
 ### Fixed

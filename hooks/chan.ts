@@ -5,7 +5,7 @@
 
 import type { ActionName } from './actions'
 import { GAP, LENGTH, fidgetAt } from './actions/idle'
-import { actionFor, canvas, drawHelpers, helperPhase, isBlink, lineUp, placeAmid, type Activity, type Helper, type Put, type Row, type Scene } from './clawd'
+import { actionFor, bounds, canvas, drawHelpers, helperPhase, isBlink, lineUp, placeAmid, type Activity, type Helper, type Put, type Row, type Scene } from './clawd'
 import { CHAN_KEY, CHAN_MORPH, CHAN_PAL, CHAN_SCREEN_COLORS, CHAN_SIZES } from './chan-sprites'
 import { ARMS_DOWN, HEAD, LEGS_A, W, keyGlyph } from './sprites'
 
@@ -116,7 +116,8 @@ export function chanFrame(s: Scene, activity: Activity | null, columns: number, 
   // bottom row, and the smoke around him is centered on him.
   const m = morphFrame(s)
   const [clawdDy, isOnClawd] = m === null ? [null, false] : CHAN_MORPH[m]!
-  const clawdX = Math.min(s.x, Math.max(0, columns - W), labelW ? Math.max(0, columns - labelW - 1 - W) : Infinity)
+  const [min, max] = bounds(columns)
+  const clawdX = Math.min(Math.max(min, s.x), max, labelW ? Math.max(0, columns - labelW - 1 - W) : Infinity)
   if (clawdDy !== null)
     [HEAD, ARMS_DOWN, LEGS_A].forEach((part, i) => put(CHAN_ROWS - 3 + clawdDy + i, clawdX, part, 'body'))
   const at = x + (isOnClawd ? clawdX - x - (CHAN_W - W) / 2 | 0 : 0)

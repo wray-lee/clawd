@@ -5,7 +5,7 @@ import { actions, type ActionName } from '../hooks/actions'
 import { FIDGET_COUNT, fidgetAt } from '../hooks/actions/idle'
 import { MORPH_TICKS, chanFrame, pixels, poseAt, sizeFor } from '../hooks/chan'
 import { CHAN_KEY, CHAN_PAL, CHAN_SIZES } from '../hooks/chan-sprites'
-import { HOLD, TAPS, canvas, tap, toneAt, actionFor, activityNow, activityOf, drawHelpers, frame, lineUp, poke, react, start, step, typed, W, type Activity, type EventKind, type Helper, type Row, type Scene } from '../hooks/clawd'
+import { EDGE, HOLD, TAPS, bounds, canvas, tap, toneAt, actionFor, activityNow, activityOf, drawHelpers, frame, lineUp, poke, react, start, step, typed, W, type Activity, type EventKind, type Helper, type Row, type Scene } from '../hooks/clawd'
 import { clusters, isWide } from '../hooks/sprites'
 import { HAT, PALETTE, pick } from '../hooks/palette'
 
@@ -38,17 +38,19 @@ const play = (activity: Activity | null, ticks: number, columns = 40, s = start(
 
 test('Clawd starts at the right edge', async () => {
   const rows = glyphs(frame({ ...start(), t: 5 }, null, 40))
-  expect(rows[1]!.indexOf('▐')).toBe(40 - W + 1)
+  expect(rows[1]!.indexOf('▐')).toBe(40 - W - EDGE + 1)
 })
 
-test('thinking walks and turns at the edge; tools stand still', async () => {
+test('thinking walks and turns short of the edge; tools stand still', async () => {
   let s = start()
+  const seen = new Set<number>()
   for (let i = 0; i < 200; i++) {
-    s = step(s, 'think', 20)
-    expect(s.x >= 0 && s.x <= 20 - W).toBe(true)
+    s = step(s, 'think', 30)
+    seen.add(s.x)
   }
+  expect([Math.min(...seen), Math.max(...seen)]).toEqual([EDGE, 30 - W - EDGE])
   expect(s.idle).toBe(0)
-  expect(play('shell', 50, 20, s).x).toBe(s.x)
+  expect(play('shell', 50, 30, s).x).toBe(s.x)
 })
 
 test('idle, Clawd fidgets every 8s, a different one each time, and naps after 10 minutes', async () => {
@@ -158,6 +160,20 @@ test('every action stays inside the band, at any width', async () => {
     const s = name in EVENTS ? react(start(), name as EventKind) : start()
     for (const columns of [4, 12, 40]) {
       for (const row of glyphs(frame(s, null, columns))) expect([...row].length <= columns).toBe(true)
+    }
+  }
+})
+
+test('at either end of its walk, every effect is drawn whole', async () => {
+  const columns = 40
+  const s = play('think', 400, columns)
+  const [min, max] = bounds(columns)
+  expect(s.x >= min && s.x <= max).toBe(true)
+  for (const name of Object.keys(actions) as ActionName[]) for (const x of [min, max]) for (let t = 0; t < 120; t++) {
+    const pose = actions[name]({ t, x, columns, blink: false, typed: { keys: t, char: 'a' } })
+    for (const [, col, text] of pose.fx ?? []) {
+      const c = x + (pose.dx ?? 0) + col
+      expect(`${name}@${x}: ${c >= 0 && c + [...text].length <= columns}`).toBe(`${name}@${x}: true`)
     }
   }
 })

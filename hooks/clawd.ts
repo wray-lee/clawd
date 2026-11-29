@@ -140,10 +140,21 @@ export function actionFor(s: Scene, activity: Activity | null): ActionName {
   return isAsleep(s, activity) ? 'sleep' : 'idle'
 }
 
+// Effects drawn on both sides at once (squeeze arrows, a high five, a spell's
+// ring) reach this far past the body; Clawd keeps that clear of either edge.
+// One-sided ones (a hammer, pages, z's) turn to the side with room.
+export const EDGE = 4
+// The columns Clawd (w wide) may stand at: [min, max].
+export function bounds(columns: number, w = W): [number, number] {
+  const room = Math.max(0, columns - w)
+  const min = Math.min(EDGE, Math.floor(room / 2))
+  return [min, Math.max(min, room - EDGE)]
+}
+
 // One 100ms tick.
 export function step(s: Scene, activity: Activity | null, columns: number, w = W): Scene {
   const t = s.t + 1
-  const max = Math.max(0, columns - w)
+  const [min, max] = bounds(columns, w)
   const morph = s.morph && t < s.morph.until ? s.morph : null
   const live = s.event && t < s.event.until ? s.event : null
   // The switch over, whoever it brought in says hi, unless a reaction is playing.
@@ -152,11 +163,11 @@ export function step(s: Scene, activity: Activity | null, columns: number, w = W
   let { dir } = s
   // While switching, Clawd and she each keep their place: no clamping to the
   // other's width, which would make Clawd jump as the smoke starts.
-  let x = morph ? s.x : Math.min(s.x, max)
+  let x = morph ? s.x : Math.min(max, Math.max(min, s.x))
   // Only walks while thinking; at a tool it stops to work.
   if (activity === 'think' && !event && !typing && !morph && t % 2 === 0) {
-    if (x + dir < 0 || x + dir > max) dir = dir === 1 ? -1 : 1
-    x = Math.min(max, Math.max(0, x + dir))
+    if (x + dir < min || x + dir > max) dir = dir === 1 ? -1 : 1
+    x = Math.min(max, Math.max(min, x + dir))
   }
   const isQuiet = activity === null && !event && !typing
   return { ...s, t, x, dir, idle: isQuiet ? s.idle + 1 : 0, event, typing, morph }
@@ -266,7 +277,8 @@ export const isBlink = (t: number) => t % (BEAT * 5) < 2 // every 6s
 // the corner label counting the hidden ones, measured again as moving left can
 // hide more of them and widen it.
 export function placeAmid(x: number, columns: number, line: Helper[], w = W, big = false): { x: number; labelW: number; layout: Layout } {
-  const base = Math.min(x, Math.max(0, columns - w))
+  const [min, max] = bounds(columns, w)
+  const base = Math.min(max, Math.max(min, x))
   let at = base
   let layout = layoutHelpers(at, columns, line, w, big)
   if (!line.length) return { x: at, labelW: 0, layout }
