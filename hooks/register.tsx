@@ -10,15 +10,16 @@ const NO_ROOM = 'Claude-chan needs 12 free rows above the prompt: make the windo
 const isHidden = atom({ plugin: 'clawd', key: 'isHidden' } as const, false)
 
 // A subagent's turn can end while it still waits on background work, so the
-// engine's list decides when one is over. Workflow agents are not on it:
-// their turn's end is their end.
+// engine's list decides when one is over; one the list has dropped is over too
+// (it prunes finished agents, at times before a tick saw them finish). Workflow
+// agents are never on it: their turn's end, stopped included, is their end.
 const ALIVE = new Set(['pending', 'running', 'waiting'])
 async function settle($: Parameters<Hook<'turn.complete'>>[0], helpers: Map<string, Helper>, ended?: string) {
   const listed = new Map((await $.agent.list()).map(a => [a.id, a.status]))
   let changed = false
-  for (const id of [...helpers.keys()]) {
+  for (const [id, h] of [...helpers]) {
     const status = listed.get(id)
-    if (status ? !ALIVE.has(status) : id === ended) changed = helpers.delete(id) || changed
+    if (status ? !ALIVE.has(status) : !h.isWorkflow || id === ended) changed = helpers.delete(id) || changed
   }
   if (changed) $.ui.invalidate('ui.render')
 }

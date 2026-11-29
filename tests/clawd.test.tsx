@@ -244,7 +244,8 @@ test('the band draws Clawd in the theme orange and hides on /clawd', async ($, o
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.complete', () => ({ text: '' }))
-  on('agent.spawn', () => ({ model: 'haiku', agentId: 'sub1' }))
+  let spawned = 0
+  on('agent.spawn', () => ({ model: 'haiku', agentId: `sub${++spawned}` }))
   // Listed as running, as a workflow agent is not: a turn's end alone keeps it.
   let listed = [{ id: 'sub1', status: 'running' as const, description: 'd', type: 'Explore' }] as unknown as AgentInfo[]
   on('agent.list', () => ({ value: listed }))
@@ -283,8 +284,18 @@ test('the band draws Clawd in the theme orange and hides on /clawd', async ($, o
   const waiting = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await waiting.find({ type: 'Text', text: /▐▛█▜▌|▐███▌/, in: 'clawd' })).not.toBe(undefined)
   await waiting.unmount()
+  // The list drops sub1 before any tick saw it finish; the next settle, here
+  // sub2's turn ending while it still waits, drops sub1's helper too.
+  const spawn2 = { tool_use_id: 'tu2', prompt: 'p', description: 'd', subagentType: 'Explore', provider: { plugin: 'engine', tier: 'core' }, parentModel: 'opus', background: true, fork: false } as const
+  await $.agent.spawn(spawn2)
+  listed = [{ id: 'sub2', status: 'waiting', description: 'd', type: 'Explore' }] as unknown as AgentInfo[]
+  const end2 = { ...end, turnId: 't3', agentId: 'sub2' } as const
+  await $.turn.complete(end2)
+  const one = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await one.findAll({ type: 'Text', text: /▐▛█▜▌|▐███▌/, in: 'clawd' })).toHaveLength(1)
+  await one.unmount()
   listed = []
-  await $.turn.complete(end)
+  await $.turn.complete(end2)
   const done = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await done.find({ type: 'Text', text: /▐▛█▜▌|▐███▌/, in: 'clawd' })).toBe(undefined)
   await done.unmount()

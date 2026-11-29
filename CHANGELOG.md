@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-11-29
+
+### Fixed
+
+- A subagent the engine dropped from its list before Clawd saw it finish no
+  longer leaves a helper Clawd behind, so long sessions no longer show one
+  more helper than there are agents.
+
 ## [1.1.0] - 2026-11-26
 
 ### Changed
