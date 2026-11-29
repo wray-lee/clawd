@@ -17,6 +17,9 @@ type Instance = { band: Band; stop?: () => void; tree?: RenderElement; drawn?: B
 const instances = new WeakMap<object, Instance>()
 
 const ClawdView: ClientModule<BandProps> = (props, surface) => {
+  // A reload can hand this module the props an older version drew from, until
+  // the new hooks draw again: nothing till then.
+  if (!Array.isArray(props?.helpers)) return surface.elements.Box({})
   let it = instances.get(surface)
   if (!it) {
     const inst: Instance = { band: open(props) }

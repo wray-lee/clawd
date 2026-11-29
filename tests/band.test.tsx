@@ -4,6 +4,7 @@ import type { AgentInfo } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import { absorb, activity, draw, open, sizeOf, tick, type BandProps } from '../hooks/band'
+import ClawdView from '../hooks/view'
 import { CHAN_SIZES } from '../hooks/chan-sprites'
 import { chanFrame, chanKey } from '../hooks/chan'
 import { frame, frameKey, lineUp, placeAmid, react, start, step, typed, type Activity, type Helper, type Row, type Scene } from '../hooks/clawd'
@@ -277,4 +278,9 @@ test('an idle teammate is not polled: the list is asked again only at a turn of 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await count(ui, MINI)).toBe(1)
   await ui.unmount()
+})
+
+test("handed an older version's props (a reload), the view draws nothing and waits", () => {
+  const surface = { elements: { Box: (p: object) => ({ type: 'Box', props: p }) } }
+  expect(() => ClawdView({ rows: [] } as never, surface as never)).not.toThrow()
 })
