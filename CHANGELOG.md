@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.2] - 2026-11-29
+
+### Fixed
+
+- After `/reload-plugins`, Clawd finds the subagents still running and shows
+  their helpers again, nested ones a size smaller. A workflow's agents are not
+  on the engine's list, so those running across the reload stay unshown.
+
 ## [1.1.1] - 2026-11-29
 
 ### Fixed

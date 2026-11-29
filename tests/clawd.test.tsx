@@ -312,6 +312,26 @@ test('the band draws Clawd in the theme orange and hides on /clawd', async ($, o
   await hidden.unmount()
 })
 
+test('loaded mid-session (a reload), Clawd finds the subagents still running', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'clawd' } }))
+  on('clock.every', () => ({ value: undefined }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  const listed = [
+    { id: 'p', status: 'running', description: 'd', type: 'Explore' },
+    { id: 'c', parentId: 'p', status: 'waiting', description: 'd', type: 'Explore' },
+    { id: 'x', status: 'completed', description: 'd', type: 'Explore' },
+  ] as unknown as AgentInfo[]
+  on('agent.list', () => ({ value: listed }))
+  on('store.get', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: false })
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const text = (await ui.findAll({ type: 'Text', in: 'clawd' })).map(t => t.text).join('\n')
+  // p a mini, its child c one size smaller, the finished x none.
+  expect(text.split(/▐▛█▜▌|▐███▌/).length - 1).toBe(1)
+  expect(text).toContain('▛█▜')
+  await ui.unmount()
+})
+
 test('seven quick clicks make the easter egg; a pause starts the count over', () => {
   let s = start()
   for (let i = 1; i < TAPS; i++) {

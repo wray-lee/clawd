@@ -24,6 +24,20 @@ async function settle($: Parameters<Hook<'turn.complete'>>[0], helpers: Map<stri
   if (changed) $.ui.invalidate('ui.render')
 }
 
+// The subagents running when Clawd loads (a reload starts the module over),
+// one helper each. A workflow's agents are not on the list, so not among them.
+async function adopt($: Parameters<Hook<'session.start'>>[0], helpers: Map<string, Helper>) {
+  const alive = (await $.agent.list()).filter(a => ALIVE.has(a.status))
+  const byId = new Map(alive.map(a => [a.id, a]))
+  const depth = (id: string, n = 1): number => {
+    const parent = byId.get(id)?.parentId
+    return parent && byId.has(parent) && n < alive.length ? depth(parent, n + 1) : n
+  }
+  for (const a of alive)
+    if (!helpers.has(a.id))
+      helpers.set(a.id, { id: a.id, parent: a.parentId, depth: depth(a.id), color: pick([...helpers.values()].map(h => h.color)) })
+}
+
 export const register: Register = on => {
   let scene = start()
   // What the last render showed; the timer only ticks while Clawd is on screen.
@@ -55,6 +69,7 @@ export const register: Register = on => {
       argumentHint: '[chan]',
     })
     isChan = (await $.store.get('isChan')) === true
+    await adopt($, helpers)
     $.clock.every(100, async () => {
       // Once a second, drop helpers whose subagent the engine lists as over.
       if (scene.t % 10 === 0 && helpers.size) await settle($, helpers)
