@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.3] - 2026-12-05
+
+### Fixed
+
+- A named agent idle after its task no longer keeps its helper for the rest
+  of the session; a message that resumes it brings the helper back.
+
 ## [1.2.2] - 2026-11-30
 
 ### Fixed

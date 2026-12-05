@@ -19,9 +19,10 @@ const isHidden = atom({ plugin: 'clawd', key: 'isHidden' } as const, false)
 // turn ended while the engine still listed it alive.
 type Tracked = Helper & { run?: string; task?: string; isOver?: boolean }
 
-// Alive as the engine lists an agent: a teammate waiting for its next message
-// is idle, not over.
-const ALIVE = new Set(['pending', 'running', 'waiting', 'idle'])
+// Working, as the engine lists an agent. An idle one (a named agent done with
+// its task, waiting for a message that may never come) has no helper; a
+// message resumes it, and its spawn brings the helper back.
+const ALIVE = new Set(['pending', 'running', 'waiting'])
 
 type Moments = Pick<BandProps, 'event' | 'typing' | 'started' | 'swap'>
 
@@ -90,9 +91,6 @@ async function settle($: Engine, st: State) {
     const status = listed.get(id)
     if (st.helpers.get(id) !== h) continue
     if (!status || !ALIVE.has(status)) changed = st.helpers.delete(id) || changed
-    // A teammate idle between turns waits for a message, maybe for hours: no
-    // polling for it; each main turn's end looks once more (classic.Stop).
-    else if (status === 'idle') h.isOver = false
   }
   if (changed) helpersChanged($, st)
 }

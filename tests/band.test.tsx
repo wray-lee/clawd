@@ -99,9 +99,9 @@ test("the engine's list out of reach: Clawd still starts, and keeps its helpers"
   await ui.unmount()
 })
 
-test('a teammate idle between turns keeps its helper; one the list drops loses it', async ($, on) => {
+test('an idle agent loses its helper, and a message that resumes it brings one back', async ($, on) => {
   let listed = [info('tm')]
-  world(on, ['tm', 'gone'], () => listed)
+  world(on, ['tm', 'gone', 'tm'], () => listed)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: false })
   await $.agent.spawn(spawn())
   await $.agent.spawn(spawn())
@@ -109,10 +109,14 @@ test('a teammate idle between turns keeps its helper; one the list drops loses i
   await $.turn.complete(end('tm'))
   await $.turn.complete(end('gone'))
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await count(ui, MINI)).toBe(2)
+  expect(await count(ui, MINI)).toBe(1)
   // The list prunes the finished one before any look saw it finish.
   listed = [info('tm', 'idle')]
   await $.classic.Stop({ stop_hook_active: false, background_tasks: [] })
+  await ui.redraw()
+  expect(await count(ui, MINI)).toBe(0)
+  listed = [info('tm', 'running')]
+  await $.agent.spawn(spawn())
   await ui.redraw()
   expect(await count(ui, MINI)).toBe(1)
   await ui.unmount()
@@ -263,7 +267,7 @@ test("the band's cached frame always equals one drawn afresh, whatever changes",
   }
 })
 
-test('an idle teammate is not polled: the list is asked again only at a turn of the main thread', async ($, on) => {
+test('an agent gone idle is not polled again', async ($, on) => {
   const clock = mock.clock(on)
   let asked = 0
   world(on, ['tm'], () => (asked++, [info('tm', 'idle')]))
@@ -273,10 +277,8 @@ test('an idle teammate is not polled: the list is asked again only at a turn of 
   const after = asked
   await clock.advance(120_000)
   expect(asked).toBe(after)
-  await $.classic.Stop({ stop_hook_active: false, background_tasks: [] })
-  expect(asked).toBe(after + 1)
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await count(ui, MINI)).toBe(1)
+  expect(await count(ui, MINI)).toBe(0)
   await ui.unmount()
 })
 

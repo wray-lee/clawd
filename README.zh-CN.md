@@ -84,7 +84,7 @@ claude plugin install clawd --marketplace wray-lee/clawd
 - workflow 启动的代理戴一顶礼帽，颜色是 `ultracode` 标签的紫色，一眼就能和普通子代理区分。小 Clawd 的身体永远不会是这种紫色。
 - 小 Clawd 排在 Clawd 空间更大的那一侧。完整和小号的最多画 8 只；像素点不算在内，有空间就都画出来。其余的在 `[-]` 下方纵向排成两窄列：先是普通子代理，再是 workflow 代理，各自是 `+N`（workflow 的用礼帽紫色），下面是每只对应颜色的像素点。小 Clawd 会避开 Clawd 的特效，锤子、彩纸都不会被挡住。
 - 小 Clawd 轮流动：每 1.2 秒一拍，这只蹦一下，下一只眨眼，再下一只不动，所以来再多只也不会多重绘。
-- 引擎报告代理已完成、失败或被终止，或者不再列出它时，小 Clawd 离开；还在等后台任务的子代理，以及在等下一条消息的 teammate，会继续留着。
+- 引擎报告代理已完成、失败或被终止，转为 idle，或者不再列出它时，小 Clawd 离开；还在等后台任务的子代理会继续留着。做完任务后 idle 的命名 agent 收到消息恢复时，小 Clawd 会回来。
 - `/reload-plugins` 之后，仍在运行的子代理会重新出现。重载前就开始的 workflow 先显示成一只戴帽子的小 Clawd，等看到它的代理后再换成它们，workflow 结束时离开。
 
 <img src="docs/assets/crowd.png" alt="Clawd 旁边八只小 Clawd；[-] 下方一列是普通子代理的 +4 和彩色像素点，一列是紫色的 workflow 代理 +2" width="100%">

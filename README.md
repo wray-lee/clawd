@@ -119,8 +119,9 @@ the prompt: the engine hides the band then.
 - Helpers take turns: on each 1.2-second beat one hops, the next blinks and
   the next stands still, so a crowd costs no more redraws than one helper.
 - A helper leaves when the engine reports its agent as completed, failed or
-  killed, or stops listing it. A subagent that is still waiting on background
-  work keeps its helper, and so does a teammate waiting for its next message.
+  killed, goes idle, or stops listing it. A subagent that is still waiting on
+  background work keeps its helper. A named agent idle after its task gets
+  its helper back when a message resumes it.
 - After `/reload-plugins`, the subagents still running get their helpers back.
   A workflow started before the reload shows as one helper in a hat until
   Clawd sees its agents, and leaves when the workflow ends.
